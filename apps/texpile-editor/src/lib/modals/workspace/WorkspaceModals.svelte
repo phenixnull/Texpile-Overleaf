@@ -16,29 +16,30 @@
 	import type { MainFilePrompt } from '$lib/workspace/mainFilePrompt.svelte';
 	import FileCacheConflictModal from '$lib/files/sync/FileCacheConflictModal.svelte';
 	import type { CompileSettings } from '$lib/workspace/compileSettings.svelte';
+	import type { BuildControl } from '$lib/workspace/compilePipeline.svelte';
 
 	let {
 		mainPrompt = $bindable(),
 		compileSettings = $bindable(),
+		buildControl,
 		formatModalOpen = $bindable(),
 		formatTool,
 		formatting,
 		pendingRefUpdate,
 		onSaveCompile,
-		onRunCompile,
 		onFormat,
 		onKeepRefs,
 		onApplyRefs
 	}: {
 		mainPrompt: MainFilePrompt;
 		compileSettings: CompileSettings;
+		buildControl: BuildControl & { runCompile: () => void };
 		formatModalOpen: boolean;
 		/** which formatter Format will run for the open file */
 		formatTool: 'latexindent' | 'typstyle';
 		formatting: boolean;
 		pendingRefUpdate: RefUpdate | null;
 		onSaveCompile: (thenRun: boolean) => void;
-		onRunCompile: () => void;
 		onFormat: () => void;
 		onKeepRefs: () => void;
 		onApplyRefs: () => void;
@@ -93,12 +94,13 @@
 {/if}
 
 <CompileCommandModal
+	{buildControl}
 	bind:open={compileSettings.modalOpen}
 	bind:command={compileSettings.draft}
 	bind:outputs={compileSettings.outputsDraft}
 	bind:advancedOpen={compileSettings.advancedOpen}
 	onSave={onSaveCompile}
-	onRun={onRunCompile}
+	onRun={buildControl.runCompile}
 />
 
 <FormatModal bind:open={formatModalOpen} {formatting} tool={formatTool} {onFormat} />

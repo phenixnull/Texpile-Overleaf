@@ -7,6 +7,12 @@ import { isTypstCommand, typstLogPath, typstOutDir, typstPdfPath } from './typst
 export type Engine = 'pdflatex' | 'lualatex' | 'xelatex';
 const ENGINE_FLAG: Record<Engine, string> = { pdflatex: '-pdf', lualatex: '-lualatex', xelatex: '-xelatex' };
 
+// Always run from the project root, even for subfolder mains, as Overleaf does.
+// Keep the whole build tree out of the mirror, including engine-specific auxiliary files.
+export function mirrorLocalCommand(engine: Engine): string {
+	return `latexmk -norc -no-shell-escape ${ENGINE_FLAG[engine]} -interaction=nonstopmode -file-line-error -synctex=1 -output-directory=.texpile/local-build/${engine} {main}`;
+}
+
 export function isEngine(value: unknown): value is Engine {
 	return typeof value === 'string' && Object.hasOwn(ENGINE_FLAG, value);
 }

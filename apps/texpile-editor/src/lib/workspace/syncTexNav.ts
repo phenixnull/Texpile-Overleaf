@@ -59,7 +59,7 @@ export class SyncTexNav {
 			d.scrollPdfTo(res.page, res.x, res.y, res.w ?? 0, res.h ?? 0);
 			return;
 		}
-		const remote = remoteBuild.current;
+		const remote = remoteBuild.cloud;
 		if (remote) {
 			const root = workspaceRoot.current;
 			const path = d.getLoadedPath();
@@ -110,7 +110,7 @@ export class SyncTexNav {
 				d.openFileAtLine(d.hostPdf() && root ? joinPath(root, res.file) : res.file, res.line, res.selectText ?? selectText);
 			return;
 		}
-		const remote = remoteBuild.current;
+		const remote = remoteBuild.cloud;
 		if (remote) {
 			const root = workspaceRoot.current;
 			const source = await remote.syncInverse(page, x, y);
@@ -128,7 +128,7 @@ export class SyncTexNav {
 /** host side of a guest's SyncTeX request: only the host has the .synctex data, so it resolves
  * against its own PDF and replies with a workspace-relative file (guests key on relative paths). */
 export async function resolveGuestSyncRequest(payload: ControlPayload, root: string, pdf: string): Promise<ControlPayload | null> {
-	const remote = remoteBuild.current;
+	const remote = remoteBuild.cloud;
 	if (remote && payload.kind === 'synctex-inverse') {
 		const source = await remote.syncInverse(payload.page, payload.x, payload.y);
 		return source && { kind: 'synctex-inverse-result', reqId: payload.reqId, file: source.file, line: source.line };

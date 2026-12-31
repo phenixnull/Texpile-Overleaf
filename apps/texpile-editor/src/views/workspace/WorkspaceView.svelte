@@ -458,6 +458,7 @@
 	{/if}
 
 	<WorkspaceModals
+		buildControl={compiler}
 		bind:mainPrompt={files.mainPrompt}
 		bind:compileSettings={fmt.compileSettings}
 		bind:formatModalOpen={fmt.formatModalOpen}
@@ -465,7 +466,6 @@
 		formatting={fmt.formatting}
 		pendingRefUpdate={files.pendingRefUpdate}
 		onSaveCompile={(thenRun) => fmt.saveCompileCommand(thenRun)}
-		onRunCompile={compiler.runCompile}
 		onFormat={() => void fmt.runFormatNow()}
 		onKeepRefs={() => (files.pendingRefUpdate = null)}
 		onApplyRefs={() => void files.applyPendingRefUpdate()}

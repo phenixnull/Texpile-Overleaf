@@ -189,6 +189,7 @@
 		loadedPath={doc.path}
 		{guest}
 		terminalAvailable={termDock.available}
+		buildControl={compiler}
 		compiling={compiler.compiling}
 		{typstPreviewWanted}
 		{guestTypstOffered}

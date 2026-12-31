@@ -1,6 +1,8 @@
 // which command a compile runs: the folder's adopted command per lane, else the lane's stock
 // default, with the batch flags a terminal run needs
 import { DEFAULT_COMPILE_COMMAND } from '$lib/settings';
+import { remoteBuild } from '$lib/mirror/remoteBuild.svelte';
+import { mirrorLocalCommand } from './compileCommand';
 import { compileConfig } from './projectConfigSync.svelte';
 import { effectiveCompileFormat } from './workspaceStore';
 import { buildTypstCommand, shellWord } from './typstCommand';
@@ -22,6 +24,7 @@ export function relFromRoot(p: string, root: string) {
  * both commands and changing the main file changes which one runs.
  */
 export function resolveFormatCommand(format: 'latex' | 'typst', main?: string | null) {
+	if (format === 'latex' && remoteBuild.local) return mirrorLocalCommand(remoteBuild.preference.engine);
 	const adopted = compileConfig.current[format].command;
 	if (adopted) return adopted;
 	return format === 'typst' ? buildTypstCommand(main ?? null) : DEFAULT_COMPILE_COMMAND;

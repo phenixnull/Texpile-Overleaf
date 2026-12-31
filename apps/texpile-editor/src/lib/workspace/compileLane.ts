@@ -9,7 +9,8 @@ export type CompileLane = 'live' | 'typst-preview' | 'terminal' | 'remote';
 
 // the same order startCompile takes them in
 export function compileLane(): CompileLane {
-	if (remoteBuild.current) return 'remote';
+	if (remoteBuild.cloud) return 'remote';
+	if (remoteBuild.local) return 'terminal';
 	const cmd = resolveCompileCommand(mainFile.current).trim();
 	const typst = isTypstCommand(cmd);
 	if (compileConfig.current.latex.liveMode && !typst) return 'live';

@@ -9,6 +9,8 @@
 	import ProblemsIndicator from '$lib/problems/ui/ProblemsIndicator.svelte';
 	import CompileButton, { COMPILE_TONE } from '$lib/preview/CompileButton.svelte';
 	import CompileOptionsMenu from './CompileOptionsMenu.svelte';
+	import { remoteBuild, localEngines } from '$lib/mirror/remoteBuild.svelte';
+	import type { BuildControl } from '$lib/workspace/compilePipeline.svelte';
 	import { AnchoredMenu } from '$lib/pdf-view/anchoredMenu.svelte';
 	import type { Component, ComponentProps } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
@@ -16,13 +18,25 @@
 	import { titleBarLayout } from '$lib/chrome/titleBarLayout.svelte';
 	import OpenAgentButton from '$lib/ai/agentPanel/ui/OpenAgentButton.svelte';
 	import type { DocumentControlsPart } from '$lib/preview/documentControls.svelte';
-	import { ArrowRight, Square, Play, ChevronDown, ShieldQuestion, MessageSquare, FolderOpen, PanelRight } from '@lucide/svelte';
+	import {
+		ArrowRight,
+		Square,
+		Play,
+		ChevronDown,
+		ShieldQuestion,
+		MessageSquare,
+		FolderOpen,
+		PanelRight,
+		Cloud,
+		Monitor
+	} from '@lucide/svelte';
 
 	type Props = {
 		loadedPath: string | null;
 		guest: boolean;
 		terminalAvailable: boolean;
 		compiling: boolean;
+		buildControl: BuildControl;
 		/** the preview pane is (or is about to be) a Typst live preview; see WorkspaceView */
 		typstPreviewWanted: boolean;
 		/** guest only: the host streams its live Typst preview, so there is no compile to request */
@@ -76,6 +90,7 @@
 		guest,
 		terminalAvailable,
 		compiling,
+		buildControl,
 		typstPreviewWanted,
 		guestTypstOffered = false,
 		pdfPaneOpen,
@@ -139,7 +154,7 @@
 		// The project names a command this machine has not accepted: nothing compiles until the
 		// banner is answered, so the button says so instead of looking live and refusing on click.
 		// This is presentation only - runCompile holds the actual gate, for the six other ways in.
-		if (commandPending)
+		if (commandPending && !remoteBuild.cloud)
 			return {
 				tone: 'warning',
 				icon: ShieldQuestion,
@@ -156,6 +171,17 @@
 				title: withKeyLabel((combo) => m.wsview_stop_compile_title({ combo }), 'compile.stop'),
 				onclick: onStopCompile
 			};
+		if (remoteBuild.current) {
+			const label = remoteBuild.local ? m.mirror_build_local() : m.mirror_build_cloud();
+			const tool = remoteBuild.local ? localEngines[remoteBuild.preference.engine] : 'Overleaf';
+			return {
+				tone: 'primary',
+				icon: remoteBuild.local ? Monitor : Cloud,
+				label,
+				title: withKeyLabel((combo) => `${label} · ${tool} (${combo})`, 'compile.run'),
+				onclick: onCompile
+			};
+		}
 		// Typst's preview pauses as LaTeX's live mode does: the pane keeps its pages and the engine stops
 		if ((typstLive || latexLiveMode()) && pdfPaneOpen) {
 			if (typstLive ? typstPaused : draftPaused)
@@ -217,6 +243,7 @@
 				</button>
 				<CompileOptionsMenu
 					menu={compileMenu}
+					{buildControl}
 					onConfigure={onConfigureCompile}
 					onFromScratch={onCompileFromScratch}
 					{onCleanAux}

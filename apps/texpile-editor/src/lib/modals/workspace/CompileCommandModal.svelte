@@ -18,24 +18,50 @@
 	import { buildTypstCommand } from '$lib/workspace/typstCommand';
 	import { DEFAULT_COMPILE_COMMAND } from '$lib/settings';
 	import { collabHost } from '$lib/collab/hostStore.svelte';
-	import { remoteBuild } from '$lib/mirror/remoteBuild.svelte';
+	import { remoteBuild, localEngines, type BuildTarget } from '$lib/mirror/remoteBuild.svelte';
+	import type { BuildControl } from '$lib/workspace/compilePipeline.svelte';
+	import type { Engine } from '$lib/workspace/compileCommand';
 	import { m } from '$lib/paraglide/messages';
 
 	// live mode isn't supported while hosting a shared session (guests can't run the incremental
 	// engine). Typst's Preview is exempt: its stream is relayed to guests (previewRelay).
 	const sessionActive = $derived(collabHost.active);
-	// an Overleaf project compiles there, so nothing below the format applies
+	// Both mirror destinations use managed commands. Never save them in a shared folder.
 	const remote = $derived(!!remoteBuild.current);
 
 	type Props = {
 		open: boolean;
+		buildControl: BuildControl;
 		command: string;
 		outputs: { pdf: string; log: string };
 		advancedOpen: boolean;
 		onSave: (thenRun: boolean) => void;
 		onRun: () => void;
 	};
-	let { open = $bindable(), command = $bindable(), outputs = $bindable(), advancedOpen = $bindable(), onSave, onRun }: Props = $props();
+	let {
+		open = $bindable(),
+		buildControl,
+		command = $bindable(),
+		outputs = $bindable(),
+		advancedOpen = $bindable(),
+		onSave,
+		onRun
+	}: Props = $props();
+	let target = $state<BuildTarget>('cloud');
+	let engine = $state<Engine>('pdflatex');
+	const engineKeys = Object.keys(localEngines) as Engine[];
+	$effect(() => {
+		if (open && remote) {
+			target = remoteBuild.preference.target;
+			engine = remoteBuild.preference.engine;
+		}
+	});
+	function saveBuild(run: boolean) {
+		if (buildControl.busy) return;
+		buildControl.chooseBuild(target, engine);
+		open = false;
+		if (run) onRun();
+	}
 
 	// the same call the pipeline makes, so what this dialog shows and what Compile runs cannot drift
 	const isTypst = $derived(effectiveCompileFormat(mainFile.current) === 'typst');
@@ -60,24 +86,65 @@
 	}
 </script>
 
-<Modal bind:open title={m.wsview_compile_modal_title()} card="max-h-full max-w-lg overflow-y-auto p-5">
+<Modal bind:open title={remote ? m.mirror_build_settings() : m.wsview_compile_modal_title()} card="max-h-full max-w-lg overflow-y-auto p-5">
 	<!-- (main-file selection lives in the first-compile confirm modal and the file
 	     tree's "Set as main file" - not here; this modal is only about the command) -->
 
 	<!-- Which typesetter is in effect: a readout, not a choice. It decides what every control
 	     under it means, and the main file decides IT. -->
-	<div class={ROW}>
-		<div class="flex items-center justify-between gap-4">
-			<span class="text-sm font-medium">{m.wsview_format_label()}</span>
-			<!-- LaTeX and Typst are product names, so they are not translated -->
-			<span class="text-muted text-sm">{isTypst ? 'Typst' : 'LaTeX'}</span>
+	{#if !remote}
+		<div class={ROW}>
+			<div class="flex items-center justify-between gap-4">
+				<span class="text-sm font-medium">{m.wsview_format_label()}</span>
+				<!-- LaTeX and Typst are product names, so they are not translated -->
+				<span class="text-muted text-sm">{isTypst ? 'Typst' : 'LaTeX'}</span>
+			</div>
+			<p class="text-muted mt-1 text-xs">{m.wsview_format_from_main()}</p>
 		</div>
-		<p class="text-muted mt-1 text-xs">{m.wsview_format_from_main()}</p>
-	</div>
+	{/if}
 
 	<!-- the lane's own settings, so this block always describes the compiler that will run -->
 	{#if remote}
-		<p class="{ROW} text-sm">{m.wsview_compile_on_overleaf()}</p>
+		<div class={ROW}>
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<span class="text-sm font-medium">{m.mirror_build_target()}</span>
+				<div class={SEGMENT} role="group" aria-label={m.mirror_build_target()}>
+					<button
+						class={seg(target === 'cloud')}
+						aria-pressed={target === 'cloud'}
+						disabled={buildControl.busy}
+						onclick={() => (target = 'cloud')}>{m.mirror_build_cloud()}</button
+					>
+					<button
+						class={seg(target === 'local')}
+						aria-pressed={target === 'local'}
+						disabled={buildControl.busy}
+						onclick={() => (target = 'local')}>{m.mirror_build_local()}</button
+					>
+				</div>
+			</div>
+			<p class="text-muted mt-2 text-xs">{m.mirror_build_sync()}</p>
+		</div>
+		{#if target === 'local'}
+			<div class={ROW}>
+				<div class="flex flex-wrap items-center justify-between gap-3">
+					<span class="text-sm font-medium">{m.mirror_build_engine()}</span>
+					<div class={SEGMENT} role="group" aria-label={m.mirror_build_engine()}>
+						{#each engineKeys as key (key)}
+							<button
+								class={seg(engine === key, true)}
+								aria-pressed={engine === key}
+								disabled={buildControl.busy}
+								onclick={() => (engine = key)}>{localEngines[key]}</button
+							>
+						{/each}
+					</div>
+				</div>
+				<p class="text-muted mt-2 text-xs">{m.mirror_build_isolation()}</p>
+			</div>
+		{:else}
+			<p class="{ROW} text-sm">{m.wsview_compile_on_overleaf()}</p>
+		{/if}
 	{:else if isTypst}
 		<TypstCompileSettings {superseded} row={ROW} />
 	{:else}
@@ -143,25 +210,37 @@
 		     draft engine or the Typst preview by the same conditions that hid the command above -->
 		<ModalActions
 			size="xs"
-			buttons={superseded || remote
+			buttons={remote
 				? [
 						{ label: m.wsview_cancel_label(), role: 'cancel', onclick: () => (open = false) },
+						{ label: m.wsview_save_label(), disabled: buildControl.busy, onclick: () => saveBuild(false) },
 						{
-							label: remote ? m.wsview_compile_label() : m.wsview_run_preview(),
+							label: m.wsview_save_and_run(),
 							role: 'primary',
 							icon: Play,
-							disabled: !mainFile.current,
-							onclick: () => {
-								open = false;
-								onRun();
-							}
+							disabled: buildControl.busy || !mainFile.current,
+							onclick: () => saveBuild(true)
 						}
 					]
-				: [
-						{ label: m.wsview_cancel_label(), role: 'cancel', onclick: () => (open = false) },
-						{ label: m.wsview_save_label(), onclick: () => onSave(false) },
-						{ label: m.wsview_save_and_run(), role: 'primary', icon: Play, disabled: needsMain, onclick: () => onSave(true) }
-					]}
+				: superseded
+					? [
+							{ label: m.wsview_cancel_label(), role: 'cancel', onclick: () => (open = false) },
+							{
+								label: m.wsview_run_preview(),
+								role: 'primary',
+								icon: Play,
+								disabled: !mainFile.current,
+								onclick: () => {
+									open = false;
+									onRun();
+								}
+							}
+						]
+					: [
+							{ label: m.wsview_cancel_label(), role: 'cancel', onclick: () => (open = false) },
+							{ label: m.wsview_save_label(), onclick: () => onSave(false) },
+							{ label: m.wsview_save_and_run(), role: 'primary', icon: Play, disabled: needsMain, onclick: () => onSave(true) }
+						]}
 		/>
 	</div>
 </Modal>

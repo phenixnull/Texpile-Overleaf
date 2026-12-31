@@ -1,0 +1,15 @@
+// the core's node and mark views of the shared schema every language draws: headings, lists, links and colors
+import type { CanvasMarkViews, CanvasNodeViews } from '../contracts/nodeViewTypes';
+import { documentColorMarkViews } from './documentColorViews';
+import { headingNodeView } from './headingView';
+import { linkMarkView } from './linkMarkView';
+import { listNodeView } from './listView';
+
+export function coreNodeViews(): CanvasNodeViews {
+	return { heading: headingNodeView, list: listNodeView };
+}
+
+/** `colorViews`: the views of the marks that carry colors, for a language with its own */
+export function coreMarkViews(colorViews: CanvasMarkViews = documentColorMarkViews()): CanvasMarkViews {
+	return { link: linkMarkView, ...colorViews };
+}

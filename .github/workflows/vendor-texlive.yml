@@ -1,0 +1,155 @@
+# Builds the TeX Live vendor/texlive.json pins for each platform with TeX Live's own install-tl and tlmgr, runs live
+# mode's gate on each build, and puts the builds on dl.texpile.com/vendor/texlive/<version>/, where the Toolchain's
+# TeX install downloads them. Started by hand only; see vendor/README.md. Each step is a script in scripts/texlive/,
+# which also runs on its own.
+#
+# Every build installs from the one mirror the snapshot job picked and checks before and after that the mirror still
+# serves the same package database, so all of them hold one revision. The Windows programs TeX Live leaves unsigned
+# are signed with Azure Trusted Signing, using release.yml's credentials; the macOS and Linux files are kept as built.
+#
+# With Publish off the run stops at workflow artifacts. A published version is never replaced: SHA256SUMS goes up
+# last, and its presence stops a second upload.
+name: vendor-texlive
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Upload to dl.texpile.com (off: build the bundles as workflow artifacts only)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: vendor-texlive
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    outputs:
+      mirror: ${{ steps.pick.outputs.mirror }}
+      tlpdb: ${{ steps.pick.outputs.tlpdb }}
+      version: ${{ steps.pick.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: pick
+        name: Pick a mirror and read the revision it serves
+        run: scripts/texlive/pick-mirror.sh
+
+  build:
+    needs: snapshot
+    strategy:
+      # one platform failing says nothing about the others
+      fail-fast: false
+      matrix:
+        include:
+          - platform: x86_64-linux
+            runner: ubuntu-latest
+          - platform: aarch64-linux
+            runner: ubuntu-24.04-arm
+          - platform: universal-darwin
+            # not macos-latest: release.yml's signing keychain would not unlock on its newer image
+            runner: macos-15
+          - platform: windows
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      MIRROR: ${{ needs.snapshot.outputs.mirror }}
+      TLPDB: ${{ needs.snapshot.outputs.tlpdb }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install TeX Live
+        if: runner.os != 'Windows'
+        run: scripts/texlive/install.sh "$MIRROR" "$PLATFORM" texlive "$TLPDB"
+
+      - name: Install TeX Live
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/texlive/install.ps1 -Mirror $env:MIRROR -Tlpdb $env:TLPDB -Dir texlive
+
+      - name: Check the macOS programs carry TeX Live's signatures
+        if: runner.os == 'macOS'
+        run: |
+          find "texlive/bin/$PLATFORM" -type f -perm -u+x | while read -r program; do
+            if file "$program" | grep -q Mach-O; then codesign --verify --strict "$program"; fi
+          done
+
+      - name: Sign the programs TeX Live leaves unsigned
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          SIGN_ENDPOINT: ${{ vars.AZURE_ENDPOINT }}
+          SIGN_ACCOUNT: ${{ vars.AZURE_CODE_SIGNING_ACCOUNT }}
+          SIGN_PROFILE: ${{ vars.AZURE_CERT_PROFILE }}
+        run: scripts/texlive/sign.ps1 -Dir texlive
+
+      - name: Pack the bundle
+        if: runner.os != 'Windows'
+        run: scripts/texlive/pack.sh texlive "$PLATFORM" dist
+
+      - name: Pack the bundle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/texlive/pack.ps1 -Dir texlive -Out dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: texlive-${{ matrix.platform }}
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # after packing: the gate's runs write the font cache into the tree
+      - name: Run live mode's gate on the fixtures
+        shell: bash
+        run: scripts/texlive/gate.sh texlive "$PLATFORM"
+
+  publish:
+    needs: [snapshot, build]
+    runs-on: ubuntu-latest
+    environment: CICD
+    env:
+      VERSION: ${{ needs.snapshot.outputs.version }}
+      OUT: vendor-texlive-${{ needs.snapshot.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: texlive-*
+          merge-multiple: true
+          path: ${{ env.OUT }}
+
+      - name: Add the source, the licenses and the checksums
+        run: scripts/texlive/assemble.sh "$OUT" "$VERSION"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.OUT }}
+          path: ${{ env.OUT }}/
+          if-no-files-found: error
+          compression-level: 0
+
+      - name: Upload to dl.texpile.com
+        if: inputs.publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: scripts/texlive/upload.sh "$OUT" "$VERSION"

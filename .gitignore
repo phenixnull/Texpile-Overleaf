@@ -34,11 +34,24 @@ vite.config.ts.timestamp-*
 
 # Local round-trip fidelity diagnostics (PDFs + heatmaps)
 roundtrip-diff/
-# exception: the installer license page (electron-builder nsis.license)
-!build/license.txt
+# Source directories that happen to be called "build".
+!/build/
+!/apps/texpile-editor/src/lib/overleaf/build/
 **/test-results/
 apps/texpile-editor/tests/integration/report/
 apps/texpile-editor/tests/integration/results/
 
 # node writes its compile cache here when the temp folder is the repo
 node-compile-cache/
+
+# Local project mirrors, runtime data and verification output
+.texpile/
+!/apps/texpile-editor/tests/integration/fixture/.texpile/
+/.codex/
+/.playwright-cli/
+/.pnpm-store/
+/App/
+/_setup/
+/Projects/
+/tools/overleaf-compile/.verification/
+__pycache__/

@@ -1,3 +1,15 @@
+# Overleaf 实时同步与云端、本地编译切换
+
+本仓库保存基于 [Texpile 2.3.0](https://github.com/texpile/texpile/tree/3f2abf38b6c8945b90a4e5ece2a30823c241458c) 的个人定制工程。打开 Overleaf 项目后，点击编译按钮右侧的箭头即可切换编译位置。两种模式都保留在线协作，在「编译设置」中可选择本机的 pdfLaTeX、XeLaTeX 或 LuaLaTeX。
+
+[中文使用、构建与验证指南](tools/overleaf-compile/README.md) · [编译流程](apps/texpile-editor/src/lib/workspace/compilePipeline.svelte.ts) · [回归测试](apps/texpile-editor/tests/unit/lib/workspace/overleafBuild.test.ts)
+
+![编译位置菜单](tools/overleaf-compile/compile-menu.png)
+
+下方保留上游项目说明，官方安装包对应原版。定制功能需从本仓库构建。代码沿用 [AGPL-3.0](LICENSE)，另见[上游商标政策](TRADEMARK.md)。
+
+---
+
 <div align="center">
 
 <picture>
